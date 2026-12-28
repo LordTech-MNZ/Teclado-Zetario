@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
         mark.setTypeface(currentFont);mark.setGravity(Gravity.CENTER);
         mark.setBackground(Ui.rounded(this,Ui.PANEL,16));
         header.addView(mark,new LinearLayout.LayoutParams(dp(58),dp(58)));
-        LinearLayout titles=new LinearLayout(this);titles.setOrientation(1);
+        LinearLayout titles=new LinearLayout(this);titles.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(0,-2,1);tp.leftMargin=dp(12);
         titles.addView(text("Teclado Zetario",25,Ui.TEXT));
         titles.addView(text("29 signos · Escritura sin conexión",13,Ui.MUTED));
@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
         t.setTextSize(size);t.setPadding(0,dp(4),0,dp(4));return t;
     }
     private LinearLayout panel(){
-        LinearLayout p=new LinearLayout(this);p.setOrientation(1);
+        LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);
         p.setPadding(dp(15),dp(13),dp(15),dp(13));
         p.setBackground(Ui.rounded(this,Ui.PANEL,16));return p;
     }
