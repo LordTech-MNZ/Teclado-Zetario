@@ -1,0 +1,91 @@
+name: Compilar Teclado Zetario
+
+on:
+  push:
+    branches:
+      - '**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    name: Compilar y verificar APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Obtener código
+        uses: actions/checkout@v6
+
+      - name: Preparar Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Preparar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.7'
+
+      - name: Descargar SDK Android 35 y Build Tools
+        shell: bash
+        run: |
+          test -n "${ANDROID_HOME:-}" || { echo "No se encontró ANDROID_HOME"; exit 1; }
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then SDKMANAGER="$(command -v sdkmanager || true)"; fi
+          test -n "$SDKMANAGER" && test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          STATUS=${PIPESTATUS[1]}
+          set -o pipefail
+          test "$STATUS" -eq 0
+          "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Validar mapeo de los 29 glifos
+        run: bash tests/run-codec-tests.sh
+
+      - name: Restaurar clave de prueba opcional
+        env:
+          ZETARIO_DEBUG_KEYSTORE_B64: ${{ secrets.ZETARIO_DEBUG_KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          if [ -n "${ZETARIO_DEBUG_KEYSTORE_B64:-}" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$ZETARIO_DEBUG_KEYSTORE_B64" | base64 --decode > "$HOME/.android/debug.keystore"
+            chmod 600 "$HOME/.android/debug.keystore"
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+            echo "ZETARIO_DEBUG_KEYSTORE_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          else
+            echo "Sin secreto de firma: Android generará una nueva clave de prueba."
+          fi
+
+      - name: Compilar APK y comprobar Android Lint
+        run: gradle --no-daemon :app:assembleDebug :app:lintDebug
+
+      - name: Verificar APK y preparar descarga
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Teclado_Zetario_2.1.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/Teclado_Zetario_2.1.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging dist/Teclado_Zetario_2.1.0.apk
+          (cd dist && sha256sum Teclado_Zetario_2.1.0.apk > SHA256SUMS.txt)
+
+      - name: Publicar APK instalable como artefacto
+        uses: actions/upload-artifact@v6
+        with:
+          name: Teclado-Zetario-APK
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Adjuntar informe de análisis si existe
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Informe-Lint
+          path: app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 14
